@@ -1,6 +1,7 @@
 package com.abelcrvg.newsrss.data.source
 
 import android.content.Context
+import com.abelcrvg.newsrss.core.media.ImageQuality
 import com.abelcrvg.newsrss.core.model.Article
 import com.abelcrvg.newsrss.core.model.ArticleBlock
 import com.abelcrvg.newsrss.core.model.ExtractionMetadata
@@ -101,13 +102,16 @@ class ArticleCacheStore(context: Context) {
                     )
                 )
                 "h" -> blocks.add(ArticleBlock.Heading(block.optString("text"), block.optInt("level", 2)))
-                "img" -> blocks.add(
-                    ArticleBlock.Image(
-                        block.optString("url"),
-                        block.optString("caption").takeIf(String::isNotBlank),
-                        block.optString("alt").takeIf(String::isNotBlank)
+                "img" -> {
+                    val url = ImageQuality.sanitize(block.optString("url")) ?: continue
+                    blocks.add(
+                        ArticleBlock.Image(
+                            url,
+                            block.optString("caption").takeIf(String::isNotBlank),
+                            block.optString("alt").takeIf(String::isNotBlank)
+                        )
                     )
-                )
+                }
                 "quote" -> blocks.add(
                     ArticleBlock.Quote(
                         block.optString("text"),
@@ -144,7 +148,7 @@ class ArticleCacheStore(context: Context) {
             subtitle = json.optString("subtitle").takeIf(String::isNotBlank),
             author = json.optString("author").takeIf(String::isNotBlank),
             publishedAt = json.optString("publishedAt").takeIf(String::isNotBlank)?.let { runCatching { Instant.parse(it) }.getOrNull() },
-            heroImageUrl = json.optString("heroImageUrl").takeIf(String::isNotBlank),
+            heroImageUrl = ImageQuality.sanitize(json.optString("heroImageUrl")),
             blocks = blocks,
             summary = summary,
             extraction = extraction

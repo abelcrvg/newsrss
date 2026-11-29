@@ -1,6 +1,7 @@
 package com.abelcrvg.newsrss.data.feed
 
 import com.abelcrvg.newsrss.core.feed.FeedItem
+import com.abelcrvg.newsrss.core.media.ImageQuality
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
@@ -102,10 +103,11 @@ class DirectSiteCrawler(private val config: Config) {
             append(node.attr("src")).append(' ').append(node.attr("data-src")).append(' ')
             node.parents().take(4).forEach { append(it.className()).append(' ').append(it.id()).append(' ') }
         }.lowercase()
+        if (ImageQuality.mentionsAuthor(attributes)) return false
         val noise = listOf(
-            "avatar", "author", "profile", "user-photo", "user_photo", "headshot", "portrait",
-            "logo", "icon", "favicon", "sprite", "social", "share", "whatsapp", "twitter", "facebook",
-            "linkedin", "telegram", "instagram", "youtube", "tiktok", "qr-code", "qrcode", "tracking"
+            "logo", "icon", "favicon", "sprite", "social", "share", "whatsapp", "twitter",
+            "facebook", "linkedin", "telegram", "instagram", "youtube", "tiktok", "qr-code",
+            "qrcode", "tracking", "newsletter", "related", "recommend"
         )
         if (noise.any(attributes::contains)) return false
         return hasMinimumImageSize(node)
@@ -150,6 +152,18 @@ class DirectSiteCrawler(private val config: Config) {
             .flatMap { sequenceOf(it.attr("datetime"), it.attr("content"), it.attr("datePublished")) }
             .mapNotNull(::parseDate)
             .firstOrNull()
+            ?: dateFromUrl(link.absUrl("href"))
+
+    /** Many publishers (UOL among them) put only the publication date in the article URL. */
+    private fun dateFromUrl(url: String): Instant? {
+        val match = URL_DATE.find(url) ?: return null
+        val year = match.groupValues[1].toIntOrNull() ?: return null
+        val month = match.groupValues[2].toIntOrNull() ?: return null
+        val day = match.groupValues[3].toIntOrNull() ?: return null
+        return runCatching {
+            java.time.LocalDate.of(year, month, day).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
+        }.getOrNull()
+    }
 
     private fun parseDate(value: String?): Instant? = value?.trim()?.takeIf(String::isNotBlank)?.let {
         runCatching { Instant.parse(it) }.getOrNull()
@@ -165,25 +179,7 @@ class DirectSiteCrawler(private val config: Config) {
         runCatching { URI(base).resolve(value.trim()).toString() }.getOrNull()
             ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
 
-    private fun usableImage(url: String): Boolean {
-        val lower = url.lowercase()
-        if (listOf(
-                "logo", "avatar", "author", "profile", "headshot", "portrait", "icon", "sprite", "pixel",
-                "tracking", "placeholder", "favicon", "1x1", "transparent", "whatsapp", "twitter", "facebook",
-                "linkedin", "telegram", "instagram", "youtube", "tiktok", "qrcode", "qr-code"
-            ).any(lower::contains)) return false
-        val dimensions = Regex("(?:^|[^0-9])([0-9]{2,4})[xX]([0-9]{2,4})(?:[^0-9]|$)").find(lower)
-        if (dimensions != null) {
-            val width = dimensions.groupValues[1].toIntOrNull() ?: return false
-            val height = dimensions.groupValues[2].toIntOrNull() ?: return false
-            if (width < MIN_IMAGE_WIDTH || height < MIN_IMAGE_HEIGHT) return false
-        }
-        val queryWidth = Regex("(?:[?&](?:w|width)=)(\\d{2,4})", RegexOption.IGNORE_CASE).find(lower)?.groupValues?.get(1)?.toIntOrNull()
-        val queryHeight = Regex("(?:[?&](?:h|height)=)(\\d{2,4})", RegexOption.IGNORE_CASE).find(lower)?.groupValues?.get(1)?.toIntOrNull()
-        if (queryWidth != null && queryWidth < MIN_IMAGE_WIDTH) return false
-        if (queryHeight != null && queryHeight < MIN_IMAGE_HEIGHT) return false
-        return true
-    }
+    private fun usableImage(url: String): Boolean = ImageQuality.isUsable(url)
 
     private fun stableId(source: String, url: String) = (source + url).hashCode().toUInt().toString(16)
 
@@ -194,5 +190,6 @@ class DirectSiteCrawler(private val config: Config) {
         private const val MIN_IMAGE_WIDTH = 240
         private const val MIN_IMAGE_HEIGHT = 120
         private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36 NewsRSS/0.3"
+        private val URL_DATE = Regex("/(20\\d{2})/(\\d{2})/(\\d{2})/")
     }
 }

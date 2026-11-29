@@ -74,7 +74,7 @@ class FeedCacheStore(context: Context) {
 
     fun lastUpdatedAt(): Long = prefs.getLong(KEY_UPDATED_AT, 0L)
 
-    private fun feedOrder(): Comparator<FeedItem> = compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenByDescending { it.id }
+    private fun feedOrder(): Comparator<FeedItem> = compareByDescending { it.publishedAt ?: Instant.EPOCH }
 
     private companion object {
         const val PREFS = "newsrss_feed_cache"

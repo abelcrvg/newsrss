@@ -1,6 +1,7 @@
 package com.abelcrvg.newsrss.data.feed
 
 import com.abelcrvg.newsrss.core.feed.FeedItem
+import com.abelcrvg.newsrss.core.media.ImageQuality
 import com.abelcrvg.newsrss.core.model.FeedSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -160,11 +161,7 @@ class G1SiteCrawler {
         "meta[name=description][content], meta[property=og:description][content], meta[name=twitter:description][content]"
     ).map { it.attr("content").trim() }.firstOrNull { it.length >= 30 }
 
-    private fun isUsableImage(url: String): Boolean {
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return false
-        val value = url.lowercase()
-        return listOf("logo", "brand", "avatar", "icon", "favicon", "placeholder", "sprite", "profile", "author", "tracking", "pixel", "1x1", "transparent").none(value::contains)
-    }
+    private fun isUsableImage(url: String): Boolean = ImageQuality.isUsable(url)
 
     private fun extractDate(link: Element, context: Element, url: String): Instant? {
         val values = buildList {

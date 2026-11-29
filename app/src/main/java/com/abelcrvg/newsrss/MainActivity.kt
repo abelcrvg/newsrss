@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.abelcrvg.newsrss.core.feed.FeedItem
 import com.abelcrvg.newsrss.core.feed.FeedMerger
-import com.abelcrvg.newsrss.core.feed.NewsCluster
 import com.abelcrvg.newsrss.core.feed.NewsClusterer
 import com.abelcrvg.newsrss.core.model.Article
 import com.abelcrvg.newsrss.core.model.ArticleBlock
@@ -76,13 +75,11 @@ class MainActivity : ComponentActivity() {
 
 private sealed interface FeedRow {
     val key: String
-    data class Story(val cluster: NewsCluster) : FeedRow { override val key: String get() = cluster.id }
     data class ArticleRow(val item: FeedItem) : FeedRow { override val key: String get() = item.id }
 }
 
 private data class FeedViewState(
     val filtered: List<FeedItem> = emptyList(),
-    val clusters: List<NewsCluster> = emptyList(),
     val rows: List<FeedRow> = emptyList()
 )
 
@@ -113,7 +110,6 @@ private fun NewsRSSApp() {
     var translating by remember { mutableStateOf(false) }
     var translateError by remember { mutableStateOf<String?>(null) }
     var currentItem by remember { mutableStateOf<FeedItem?>(null) }
-    var coverage by remember { mutableStateOf<NewsCluster?>(null) }
     var manageSources by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
     var category by remember { mutableStateOf<NewsCategory?>(null) }
@@ -262,15 +258,14 @@ private fun NewsRSSApp() {
             val active = feedItems.filter { byId[it.sourceId]?.enabled == true }
             val filtered = if (category == null) active else active.filter { byId[it.sourceId]?.category == category }
             val limited = filtered.take(500)
-            val clusters = NewsClusterer.cluster(limited).take(40)
-            FeedViewState(limited, clusters, buildFeedRows(limited, clusters).take(220))
+            FeedViewState(limited, buildFeedRows(limited).take(220))
         }
     }
 
-    LaunchedEffect(initialized, viewState.clusters.any { it.isHot }) {
+    LaunchedEffect(initialized) {
         if (!initialized) return@LaunchedEffect
         while (true) {
-            delay(if (viewState.clusters.any { it.isHot }) 45_000L else 90_000L)
+            delay(90_000L)
             if (!refreshing) refresh()
         }
     }
@@ -298,11 +293,6 @@ private fun NewsRSSApp() {
         )
         return
     }
-    if (coverage != null) {
-        BackHandler { coverage = null }
-        CoverageContent(coverage!!, sourceById, readUrls, savedUrls, { coverage = null }, { openItem(it) })
-        return
-    }
     if (manageSources) {
         BackHandler { manageSources = false }
         SourceManager(sources, failedSources, urlInput, sourceError, { urlInput = it }, { addSource() }, { manageSources = false }, { s -> saveSources(sources.map { if (it.id == s.id) it.copy(enabled = !it.enabled) else it }) }, { s -> val next = NewsCategory.entries[(NewsCategory.entries.indexOf(s.category) + 1) % NewsCategory.entries.size]; saveSources(sources.map { if (it.id == s.id) it.copy(category = next) else it }) }, { s -> saveSources(sources.filterNot { it.id == s.id }) })
@@ -325,7 +315,6 @@ private fun NewsRSSApp() {
                             initialized = initialized,
                             newItems = newItems,
                             active = sources.count { it.enabled },
-                            coverageCount = viewState.clusters.size,
                             failedCount = failedSources.size,
                             lastUpdatedAt = lastUpdatedAt,
                             onSources = { manageSources = true },
@@ -338,7 +327,7 @@ private fun NewsRSSApp() {
                     if (!initialized) item { LoadingCard("Preparando seu feed…") }
                     else if (tab == 0 && viewState.rows.isEmpty() && !refreshing) item { EmptyState(0) }
                     else if (tab != 0 && displayArticles.isEmpty()) item { EmptyState(tab) }
-                    else if (tab == 0) items(viewState.rows, key = { it.key }) { row -> when (row) { is FeedRow.Story -> ClusterCard(row.cluster) { coverage = row.cluster }; is FeedRow.ArticleRow -> NewsCard(row.item, sourceById[row.item.sourceId], row.item.url in savedUrls, row.item.url in readUrls, viewState.rows.firstOrNull() == row) { openItem(row.item) } } }
+                    else if (tab == 0) items(viewState.rows, key = { it.key }) { row -> NewsCard(row.item, sourceById[row.item.sourceId], row.item.url in savedUrls, row.item.url in readUrls, viewState.rows.firstOrNull() == row) { openItem(row.item) } }
                     else items(displayArticles, key = { it.id }) { news -> NewsCard(news, sourceById[news.sourceId], news.url in savedUrls, news.url in readUrls, displayArticles.firstOrNull()?.id == news.id) { openItem(news) } }
                     error?.let { message -> if (tab != 0 || viewState.rows.isNotEmpty()) item { InlineError(message) { refresh() } } }
                 }
@@ -348,26 +337,25 @@ private fun NewsRSSApp() {
     }
 }
 
-private fun buildFeedRows(items: List<FeedItem>, clusters: List<NewsCluster>): List<FeedRow> {
-    val clusteredUrls = clusters.flatMap { it.articles }.map { NewsClusterer.canonicalUrl(it.url) }.toHashSet()
-    val rows = ArrayList<Pair<Instant, FeedRow>>(clusters.size + items.size)
-    clusters.forEach { rows += it.lastUpdatedAt to FeedRow.Story(it) }
-    items.asSequence().filter { NewsClusterer.canonicalUrl(it.url) !in clusteredUrls }.take(180).forEach { rows += (it.publishedAt ?: Instant.EPOCH) to FeedRow.ArticleRow(it) }
-    return rows.sortedByDescending { it.first }.map { it.second }
-}
+/** One chronological list for every source: newest first, oldest last. */
+private fun buildFeedRows(items: List<FeedItem>): List<FeedRow> = items
+    .distinctBy { NewsClusterer.canonicalUrl(it.url) }
+    .sortedByDescending { it.publishedAt ?: Instant.EPOCH }
+    .take(220)
+    .map(::FeedRow.ArticleRow)
 
 private data class InitialData(val sources: List<FeedSource>, val readUrls: Set<String>, val readItems: List<FeedItem>, val savedUrls: Set<String>, val savedItems: List<FeedItem>, val items: List<FeedItem>, val lastUpdatedAt: Long)
 
-@Composable private fun HomeHeader(loading: Boolean, initialized: Boolean, newItems: Int, active: Int, coverageCount: Int, failedCount: Int, lastUpdatedAt: Long, onSources: () -> Unit, onRefresh: () -> Unit) {
+@Composable private fun HomeHeader(loading: Boolean, initialized: Boolean, newItems: Int, active: Int, failedCount: Int, lastUpdatedAt: Long, onSources: () -> Unit, onRefresh: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("NewsRSS", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             val status = when {
                 !initialized -> "Preparando seu feed"
                 loading -> "Atualizando $active fontes em paralelo…"
-                newItems > 0 -> "$newItems novas · $coverageCount coberturas"
+                newItems > 0 -> "$newItems novas · $active fontes ativas"
                 failedCount > 0 -> "$active fontes ativas · $failedCount com falha"
-                else -> "$active fontes ativas · $coverageCount coberturas"
+                else -> "$active fontes ativas"
             }
             val updated = if (lastUpdatedAt > 0L) " · ${timeLabel(Instant.ofEpochMilli(lastUpdatedAt))}" else ""
             Text(status + updated, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -378,11 +366,6 @@ private data class InitialData(val sources: List<FeedSource>, val readUrls: Set<
     }
 }
 @Composable private fun CategoryFilter(selected: NewsCategory?, onSelected: (NewsCategory?) -> Unit) { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { FilterChip(selected == null, { onSelected(null) }, label = { Text("Todos") }); NewsCategory.entries.forEach { FilterChip(selected == it, { onSelected(it) }, label = { Text(it.label) }) } } }
-@Composable private fun ClusterCard(cluster: NewsCluster, onClick: () -> Unit) { Card(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = if (cluster.isHot) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant)) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(if (cluster.isHot) "🔴 AGORA" else "COBERTURA", fontWeight = FontWeight.ExtraBold, color = if (cluster.isHot) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary); Text(publishedLabel(cluster.lastUpdatedAt), style = MaterialTheme.typography.labelSmall) }; Text(cluster.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, lineHeight = 27.sp); Text("${cluster.sourceIds.size} fontes · ${cluster.articles.size} matérias", fontWeight = FontWeight.SemiBold); Text(cluster.articles.take(4).joinToString(" · ") { sourceShortName(it.sourceId) } + if (cluster.sourceIds.size > 4) " +${cluster.sourceIds.size - 4}" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text("Ver cobertura completa →", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold); cluster.articles.firstOrNull()?.summary?.takeIf { it.isNotBlank() }?.let { Text(it, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant) } } } }
-
-@Composable private fun CoverageContent(cluster: NewsCluster, sourceById: Map<String, FeedSource>, readUrls: Set<String>, savedUrls: Set<String>, onBack: () -> Unit, onOpen: (FeedItem) -> Unit) { Scaffold(topBar = { TopAppBar(title = { Text("Cobertura") }, navigationIcon = { IconButton(onClick = onBack) { Text("‹", fontSize = 32.sp) } }) }) { padding -> LazyColumn(Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 40.dp)) { item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(cluster.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold); Text("${cluster.articles.size} matérias · ${cluster.sourceIds.size} fontes", color = MaterialTheme.colorScheme.onSurfaceVariant); if (cluster.isHot) Text("🔴 Assunto em desenvolvimento", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error); HorizontalDivider(Modifier.padding(top = 6.dp)) } }; items(cluster.articles, key = { "coverage-${it.id}" }) { item -> CoverageArticleRow(item, sourceById[item.sourceId], item.url in readUrls, item.url in savedUrls) { onOpen(item) } } } } }
-@Composable private fun CoverageArticleRow(item: FeedItem, source: FeedSource?, read: Boolean, saved: Boolean, onClick: () -> Unit) { Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(source?.name ?: sourceShortName(item.sourceId), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary); item.publishedAt?.let { Text(publishedLabel(it), style = MaterialTheme.typography.labelSmall) } }; Text(cleanNewsTitle(item.title, item.sourceId), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); item.summary?.takeIf { it.isNotBlank() }?.let { Text(it, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { if (read) Text("✓ Lida", style = MaterialTheme.typography.labelSmall); if (saved) Text("★ Salvo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) } } } }
-
 @Composable private fun NewsCard(item: FeedItem, source: FeedSource?, saved: Boolean, read: Boolean, featured: Boolean, onClick: () -> Unit) { val title = cleanNewsTitle(item.title, item.sourceId); val titleColor = if (read) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface; Card(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = MaterialTheme.shapes.large) { if (featured) Column { item.imageUrl?.takeIf { it.isNotBlank() }?.let { AsyncImage(it, null, Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Crop) }; Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(source?.name ?: "Fonte", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold); item.publishedAt?.let { Text(publishedLabel(it), style = MaterialTheme.typography.labelSmall) } }; Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, lineHeight = 31.sp, color = titleColor); item.summary?.takeIf { it.isNotBlank() }?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 23.sp) } } } else Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { item.imageUrl?.takeIf { it.isNotBlank() }?.let { AsyncImage(it, null, Modifier.size(96.dp, 76.dp), contentScale = ContentScale.Crop) }; Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(source?.name ?: "Fonte", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold); item.publishedAt?.let { Text(publishedLabel(it), style = MaterialTheme.typography.labelSmall) } }; Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp, color = titleColor); if (saved) Text("★ Salvo", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall); if (read) Text("✓ Lida", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall) } } } }
 
 @Composable private fun SourceManager(sources: List<FeedSource>, failed: Set<String>, input: String, sourceError: String?, onInput: (String) -> Unit, onAdd: () -> Unit, onBack: () -> Unit, onToggle: (FeedSource) -> Unit, onCategory: (FeedSource) -> Unit, onDelete: (FeedSource) -> Unit) { Column(Modifier.fillMaxSize().padding(16.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Fontes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold); TextButton(onClick = onBack) { Text("Voltar") } }; Text("Atualização paralela com timeout. Fontes com falha não bloqueiam o feed.", color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(12.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(input, onInput, Modifier.weight(1f), singleLine = true, label = { Text("Adicionar site") }); Button(onClick = onAdd) { Text("Adicionar") } }; sourceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }; Spacer(Modifier.height(12.dp)); LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { items(sources, key = { it.id }) { source -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(source.name, fontWeight = FontWeight.SemiBold); Text(source.siteUrl, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }; Switch(source.enabled, { onToggle(source) }) }; Row(verticalAlignment = Alignment.CenterVertically) { TextButton(onClick = { onCategory(source) }) { Text(source.category.label) }; if (source.id in failed) Text("⚠ Falhou", color = MaterialTheme.colorScheme.error); Spacer(Modifier.weight(1f)); if (source.id.startsWith("custom-")) TextButton(onClick = { onDelete(source) }) { Text("Excluir") } } } } } } } }

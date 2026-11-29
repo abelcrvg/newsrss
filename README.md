@@ -73,9 +73,17 @@ Display settings are available from the home header and the reader: theme (syste
 
 Fully extracted articles are cached locally (up to 120 items) with their blocks, inline formatting, quick summary and extraction metadata. Reopening a cached article works without a network request, and English articles keep the manual translation action available.
 
+### Chronological feed and image quality
+
+Every story is shown in a single chronological list, newest first. Sources that only expose the publication date in the URL (UOL among them) now get a date fallback from that path, so they no longer fall to the bottom with an unknown timestamp. Stories with the same timestamp keep the order supplied by the crawler.
+
+`ImageQuality` is the shared filter for feed cards, article hero images, reader images and cached articles. It rejects author/reporter portraits (Portuguese and English), avatars, social icons and tiny images. This prevents columnist photos from being stored as article images, including in older cached articles.
+
+English sources such as Reuters are normalized to English even when they were saved by an older version of the app, so the manual translation action stays available. Reuters uses a Google News mirror when its own site blocks unauthenticated crawlers.
+
 ### Validation
 
-`FeedMerger` contains the pure feed deduplication/ordering rule used by the UI and is covered by JVM unit tests (`gradle :app:testDebugUnitTest`). The Android APK workflow runs these tests before assembling the debug APK.
+`FeedMerger` and `ImageQuality` contain the pure feed/image rules used by the app and are covered by JVM unit tests (`gradle :app:testDebugUnitTest`). The Android APK workflow runs these tests before assembling the debug APK.
 
 ## Project status
 

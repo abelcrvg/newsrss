@@ -73,6 +73,17 @@ class FeedMergerTest {
     }
 
     @Test
+    fun `keeps crawler order when timestamps are equal`() {
+        val current = listOf(item("https://a", "A", "2026-09-01T10:00:00Z"))
+        val fresh = listOf(
+            item("https://b", "B", "2026-09-01T10:00:00Z"),
+            item("https://c", "C", "2026-09-01T10:00:00Z")
+        )
+
+        assertEquals(listOf("https://a", "https://b", "https://c"), FeedMerger.merge(current, fresh).map { it.url })
+    }
+
+    @Test
     fun `custom key selector deduplicates tracking variants of the same url`() {
         val canonical = { url: String -> url.substringBefore("?") }
         val current = listOf(item("https://a?utm_source=x", "A", "2026-09-01T10:00:00Z"))

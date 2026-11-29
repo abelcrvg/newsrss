@@ -23,9 +23,7 @@ object FeedMerger {
                 imageUrl = fresh.imageUrl?.takeIf { it.isNotBlank() } ?: old.imageUrl
             )
         }
-        return merged.values.sortedWith(
-            compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }
-                .thenByDescending { it.id }
-        )
+        // Stable sort keeps crawler order for stories published at the same time.
+        return merged.values.sortedByDescending { it.publishedAt ?: Instant.EPOCH }
     }
 }

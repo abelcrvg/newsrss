@@ -24,7 +24,8 @@ class SourceStore(context: Context) {
                     val storedCategory = runCatching { NewsCategory.valueOf(item.optString("category")) }.getOrDefault(NewsCategory.NEWS)
                     val storedLanguage = runCatching { SourceLanguage.valueOf(item.optString("language")) }.getOrDefault(SourceLanguage.AUTO)
                     val category = if (storedCategory == NewsCategory.NEWS) inferred.category else storedCategory
-                    val language = if (storedLanguage == SourceLanguage.AUTO) inferred.language else storedLanguage
+                    val language = if (item.getString("id") in ALWAYS_ENGLISH) SourceLanguage.ENGLISH
+                        else if (storedLanguage == SourceLanguage.AUTO) inferred.language else storedLanguage
                     val interval = item.optLong("refreshIntervalMinutes", FeedSource.DEFAULT_REFRESH_MINUTES)
                         .coerceIn(5L, 120L)
                     add(FeedSource(
@@ -60,5 +61,6 @@ class SourceStore(context: Context) {
     private companion object {
         const val PREFS = "newsrss_sources"
         const val KEY_SOURCES = "sources"
+        val ALWAYS_ENGLISH = setOf("reuters", "bbc-news", "guardian", "ap-news", "the-verge", "sky-sports")
     }
 }

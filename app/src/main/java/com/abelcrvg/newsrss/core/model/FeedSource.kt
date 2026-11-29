@@ -52,12 +52,20 @@ object SourceAnalyzer {
             listOf("movies", "movie", "cinema", "filmes", "series", "tv").any(text::contains) -> NewsCategory.MOVIES
             listOf("world", "mundo", "international", "internacional").any(text::contains) -> NewsCategory.WORLD
             host == "theverge.com" || host.endsWith(".theverge.com") -> NewsCategory.TECHNOLOGY
+            host == "reuters.com" || host.endsWith(".reuters.com") -> NewsCategory.ENGLISH
+            host == "bbc.com" || host.endsWith(".bbc.com") -> NewsCategory.ENGLISH
+            host == "theguardian.com" || host.endsWith(".theguardian.com") -> NewsCategory.ENGLISH
+            host == "apnews.com" || host.endsWith(".apnews.com") -> NewsCategory.ENGLISH
             else -> NewsCategory.NEWS
         }
 
         val language = when {
             host == "skysports.com" || host.endsWith(".skysports.com") -> SourceLanguage.ENGLISH
             host == "theverge.com" || host.endsWith(".theverge.com") -> SourceLanguage.ENGLISH
+            host == "reuters.com" || host.endsWith(".reuters.com") -> SourceLanguage.ENGLISH
+            host == "bbc.com" || host.endsWith(".bbc.com") -> SourceLanguage.ENGLISH
+            host == "theguardian.com" || host.endsWith(".theguardian.com") -> SourceLanguage.ENGLISH
+            host == "apnews.com" || host.endsWith(".apnews.com") -> SourceLanguage.ENGLISH
             host == "espn.com.br" || host.endsWith(".espn.com.br") -> SourceLanguage.PORTUGUESE
             host == "super.abril.com.br" || host.endsWith(".super.abril.com.br") -> SourceLanguage.PORTUGUESE
             host.endsWith(".br") -> SourceLanguage.PORTUGUESE

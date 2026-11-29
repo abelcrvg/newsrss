@@ -1,6 +1,7 @@
 package com.abelcrvg.newsrss.data.extraction
 
 import com.abelcrvg.newsrss.core.extraction.ArticleExtractor
+import com.abelcrvg.newsrss.core.media.ImageQuality
 import com.abelcrvg.newsrss.core.model.Article
 import com.abelcrvg.newsrss.core.model.ArticleBlock
 import com.abelcrvg.newsrss.core.model.ExtractionMetadata
@@ -82,6 +83,7 @@ class JsoupArticleExtractor : ArticleExtractor {
     }
 
     private fun imageUrl(image: Element, baseUrl: String): String? {
+        if (!isUsableArticleImage(image)) return null
         val srcset = image.attr("srcset").ifBlank { image.attr("data-srcset") }
         val candidate: String = if (srcset.isNotBlank()) {
             largestSrcSet(srcset) ?: ""
@@ -92,7 +94,18 @@ class JsoupArticleExtractor : ArticleExtractor {
                 .ifBlank { image.attr("src") }
         }
         if (candidate.isBlank()) return null
-        return runCatching { URI(baseUrl).resolve(candidate.trim()).toString() }.getOrNull()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        return runCatching { URI(baseUrl).resolve(candidate.trim()).toString() }.getOrNull()
+            ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            ?.takeIf(ImageQuality::isUsable)
+    }
+
+    private fun isUsableArticleImage(image: Element): Boolean {
+        if (ImageQuality.mentionsAuthor(imageContext(image))) return false
+        val width = listOf(image.attr("width"), image.attr("data-width")).mapNotNull(String::toIntOrNull).maxOrNull()
+        val height = listOf(image.attr("height"), image.attr("data-height")).mapNotNull(String::toIntOrNull).maxOrNull()
+        if (width != null && width < MIN_BLOCK_IMAGE_WIDTH) return false
+        if (height != null && height < MIN_BLOCK_IMAGE_HEIGHT) return false
+        return true
     }
 
     private fun dedupeBlocks(blocks: List<ArticleBlock>): List<ArticleBlock> {
@@ -144,7 +157,10 @@ class JsoupArticleExtractor : ArticleExtractor {
 
     private fun extractHeroImage(document: org.jsoup.nodes.Document, baseUrl: String): String? {
         val meta = document.select("meta[property=og:image],meta[name=twitter:image]").firstOrNull()?.attr("content")?.trim()
-        if (!meta.isNullOrBlank()) return runCatching { URI(baseUrl).resolve(meta).toString() }.getOrNull()
+        val fromMeta = meta?.takeIf(String::isNotBlank)
+            ?.let { runCatching { URI(baseUrl).resolve(it).toString() }.getOrNull() }
+            ?.takeIf(ImageQuality::isUsable)
+        if (fromMeta != null) return fromMeta
         return document.select("img").firstOrNull { isLargeUsefulImage(it) }?.let { imageUrl(it, baseUrl) }
     }
 
@@ -155,10 +171,22 @@ class JsoupArticleExtractor : ArticleExtractor {
         if (url.isNotBlank() && width > 0) width to url else null
     }.maxByOrNull { it.first }?.second
 
+    private fun imageContext(image: Element): String = buildString {
+        append(image.className()).append(' ')
+        append(image.id()).append(' ')
+        append(image.attr("alt")).append(' ')
+        append(image.attr("title")).append(' ')
+        append(image.attr("src")).append(' ')
+        append(image.attr("data-src")).append(' ')
+        append(image.attr("srcset")).append(' ')
+        image.parents().take(4).forEach { append(it.className()).append(' ').append(it.id()).append(' ') }
+    }
+
     private fun isLargeUsefulImage(image: Element): Boolean {
-        val attrs = (image.attr("alt") + " " + image.attr("class") + " " + image.attr("id") + " " + image.attr("src") + " " + image.attr("data-src")).lowercase()
-        val blocked = listOf("avatar", "author", "profile", "headshot", "portrait", "logo", "icon", "sprite", "favicon", "tracking", "pixel", "qr-code", "social", "share", "newsletter", "related", "recommend", "thumbnail", "reporter", "journalist", "byline")
-        if (blocked.any(attrs::contains)) return false
+        val attrs = imageContext(image)
+        if (ImageQuality.mentionsAuthor(attrs)) return false
+        val blocked = listOf("logo", "icon", "sprite", "favicon", "tracking", "pixel", "qr-code", "social", "share", "newsletter", "related", "recommend", "thumbnail")
+        if (blocked.any(attrs.lowercase()::contains)) return false
         val width = listOf(image.attr("width"), image.attr("data-width"), image.attr("data-image-width")).mapNotNull(String::toIntOrNull).maxOrNull()
         val height = listOf(image.attr("height"), image.attr("data-height"), image.attr("data-image-height")).mapNotNull(String::toIntOrNull).maxOrNull()
         if (width != null && height != null) return width >= MIN_IMAGE_WIDTH && height >= MIN_IMAGE_HEIGHT
@@ -198,6 +226,8 @@ class JsoupArticleExtractor : ArticleExtractor {
     private companion object {
         const val MIN_IMAGE_WIDTH = 640
         const val MIN_IMAGE_HEIGHT = 360
+        const val MIN_BLOCK_IMAGE_WIDTH = 240
+        const val MIN_BLOCK_IMAGE_HEIGHT = 120
         const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/128 Mobile Safari/537.36"
     }
 }

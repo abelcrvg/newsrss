@@ -45,7 +45,9 @@ object NewsClusterer {
                 title = latest.title.trim(),
                 articles = ordered,
                 sourceIds = sources,
-                lastUpdatedAt = latest.publishedAt ?: Instant.now(),
+                lastUpdatedAt = latest.publishedAt
+                    ?: cluster.items.mapNotNull { it.item.publishedAt }.maxOrNull()
+                    ?: Instant.EPOCH,
                 isHot = isHot(ordered)
             )
         }.sortedWith(compareByDescending<NewsCluster> { it.isHot }.thenByDescending { it.lastUpdatedAt })
