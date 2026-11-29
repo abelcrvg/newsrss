@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.abelcrvg.newsrss.core.feed.FeedInterleaver
 import com.abelcrvg.newsrss.core.feed.FeedItem
 import com.abelcrvg.newsrss.core.feed.FeedMerger
 import com.abelcrvg.newsrss.core.feed.NewsClusterer
@@ -260,8 +261,7 @@ private fun NewsRSSApp() {
             val byId = sources.associateBy { it.id }
             val active = feedItems.filter { byId[it.sourceId]?.enabled == true }
             val filtered = if (category == null) active else active.filter { byId[it.sourceId]?.category == category }
-            val limited = filtered.take(500)
-            FeedViewState(limited, buildFeedRows(limited).take(220))
+            FeedViewState(filtered, buildFeedRows(filtered))
         }
     }
 
@@ -340,10 +340,9 @@ private fun NewsRSSApp() {
     }
 }
 
-/** One chronological list for every source: newest first, oldest last. */
-private fun buildFeedRows(items: List<FeedItem>): List<FeedItem> = items
-    .distinctBy { NewsClusterer.canonicalUrl(it.url) }
-    .sortedByDescending { it.publishedAt ?: Instant.EPOCH }
+/** One mixed list for every source: newest first, but without long blocks of a single site. */
+private fun buildFeedRows(items: List<FeedItem>): List<FeedItem> = FeedInterleaver
+    .arrange(items.distinctBy { NewsClusterer.canonicalUrl(it.url) })
     .take(220)
 
 private data class InitialData(val sources: List<FeedSource>, val readUrls: Set<String>, val readItems: List<FeedItem>, val savedUrls: Set<String>, val savedItems: List<FeedItem>, val items: List<FeedItem>, val lastUpdatedAt: Long)

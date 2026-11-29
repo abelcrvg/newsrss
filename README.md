@@ -77,7 +77,7 @@ Fully extracted articles are cached locally (up to 120 items) with their blocks,
 
 ### Chronological feed and image quality
 
-Every story is shown in a single chronological list, newest first. Sources that only expose the publication date in the URL (UOL among them) now get a date fallback from that path, so they no longer fall to the bottom with an unknown timestamp. Stories with the same timestamp keep the order supplied by the crawler.
+Stories are shown in a single list, newest first, but not in blocks grouped by publisher. `FeedInterleaver` allows at most two consecutive stories from the same source and, when that limit is reached, pulls a story from another source published within the last 30 minutes. This looks naturally mixed while still being driven by publication time; older stories are never pulled in front of recent ones. Sources that only expose the publication date in the URL (UOL among them) get a date fallback from that path, so they no longer fall to the bottom with an unknown timestamp.
 
 `ImageQuality` is the shared filter for feed cards, article hero images, reader images and cached articles. It rejects author/reporter portraits (Portuguese and English), avatars, social icons and tiny images. This prevents columnist photos from being stored as article images, including in older cached articles.
 
@@ -85,7 +85,7 @@ English sources such as Reuters are normalized to English even when they were sa
 
 ### Validation
 
-`FeedMerger` and `ImageQuality` contain the pure feed/image rules used by the app and are covered by JVM unit tests (`gradle :app:testDebugUnitTest`). The Android APK workflow runs these tests before assembling the debug APK.
+`FeedMerger`, `FeedInterleaver` and `ImageQuality` contain the pure feed/image rules used by the app and are covered by JVM unit tests (`gradle :app:testDebugUnitTest`). The Android APK workflow runs these tests before assembling the debug APK.
 
 ## Project status
 
