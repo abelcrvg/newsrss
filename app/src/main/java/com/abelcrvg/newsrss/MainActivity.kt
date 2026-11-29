@@ -73,14 +73,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private sealed interface FeedRow {
-    val key: String
-    data class ArticleRow(val item: FeedItem) : FeedRow { override val key: String get() = item.id }
-}
-
 private data class FeedViewState(
     val filtered: List<FeedItem> = emptyList(),
-    val rows: List<FeedRow> = emptyList()
+    val rows: List<FeedItem> = emptyList()
 )
 
 @Composable
@@ -327,7 +322,7 @@ private fun NewsRSSApp() {
                     if (!initialized) item { LoadingCard("Preparando seu feed…") }
                     else if (tab == 0 && viewState.rows.isEmpty() && !refreshing) item { EmptyState(0) }
                     else if (tab != 0 && displayArticles.isEmpty()) item { EmptyState(tab) }
-                    else if (tab == 0) items(viewState.rows, key = { it.key }) { row -> NewsCard(row.item, sourceById[row.item.sourceId], row.item.url in savedUrls, row.item.url in readUrls, viewState.rows.firstOrNull() == row) { openItem(row.item) } }
+                    else if (tab == 0) items(viewState.rows, key = { it.id }) { news -> NewsCard(news, sourceById[news.sourceId], news.url in savedUrls, news.url in readUrls, viewState.rows.firstOrNull()?.id == news.id) { openItem(news) } }
                     else items(displayArticles, key = { it.id }) { news -> NewsCard(news, sourceById[news.sourceId], news.url in savedUrls, news.url in readUrls, displayArticles.firstOrNull()?.id == news.id) { openItem(news) } }
                     error?.let { message -> if (tab != 0 || viewState.rows.isNotEmpty()) item { InlineError(message) { refresh() } } }
                 }
@@ -338,11 +333,10 @@ private fun NewsRSSApp() {
 }
 
 /** One chronological list for every source: newest first, oldest last. */
-private fun buildFeedRows(items: List<FeedItem>): List<FeedRow> = items
+private fun buildFeedRows(items: List<FeedItem>): List<FeedItem> = items
     .distinctBy { NewsClusterer.canonicalUrl(it.url) }
     .sortedByDescending { it.publishedAt ?: Instant.EPOCH }
     .take(220)
-    .map(::FeedRow.ArticleRow)
 
 private data class InitialData(val sources: List<FeedSource>, val readUrls: Set<String>, val readItems: List<FeedItem>, val savedUrls: Set<String>, val savedItems: List<FeedItem>, val items: List<FeedItem>, val lastUpdatedAt: Long)
 
