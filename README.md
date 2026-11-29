@@ -65,6 +65,8 @@ The reader also creates a small extractive summary locally. It does not send art
 
 The Android cache keeps recent stories locally. URLs are canonicalized to remove common tracking parameters before cache deduplication.
 
+Opening the app is cache-first: the saved feed is displayed immediately and sources are only fetched when their per-source refresh interval has elapsed. The UI and the background worker share the same `RefreshStateStore`, so scheduled work does not cause a redundant fetch when the app is opened. A manual refresh still forces every active source to be checked. Incoming items are merged with the existing cache, so old stories remain visible while new stories are added in chronological order.
+
 Supabase acts as the shared news ingestion layer. The mobile application only uses the publishable API key; privileged database access remains inside the Edge Function. The ingestion endpoint validates, limits and deduplicates incoming items before writing to `news_items`.
 
 ### Reader preferences and offline cache

@@ -7,6 +7,7 @@ import com.abelcrvg.newsrss.core.source.SourceRegistry
 import com.abelcrvg.newsrss.data.feed.SmartFeedReader
 import com.abelcrvg.newsrss.data.remote.SupabaseNewsPublisher
 import com.abelcrvg.newsrss.data.source.FeedCacheStore
+import com.abelcrvg.newsrss.data.source.RefreshStateStore
 import com.abelcrvg.newsrss.data.source.SourceStore
 import com.abelcrvg.newsrss.core.feed.FeedItem
 import kotlinx.coroutines.Dispatchers
@@ -26,10 +27,10 @@ class NewsRefreshWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val sourceStore = SourceStore(applicationContext)
         val cacheStore = FeedCacheStore(applicationContext)
-        val now = System.currentTimeMillis()
+        val refreshState = RefreshStateStore(applicationContext)
         val sources = sourceStore.load(SourceRegistry.defaultSources)
             .filter { it.enabled }
-            .filter { shouldRefresh(it.id, it.refreshIntervalMinutes, now) }
+            .filter { refreshState.shouldRefresh(it.id, it.refreshIntervalMinutes) }
         if (sources.isEmpty()) return@withContext Result.success()
 
         val reader = SmartFeedReader(translationContext = null)
@@ -49,7 +50,7 @@ class NewsRefreshWorker(
                         synchronized(batches) {
                             if (freshItems.isNotEmpty()) batches += freshItems
                             if (readResult != null) {
-                                markRefreshed(source.id)
+                                refreshState.markRefreshed(source.id)
                                 successCount++
                             } else {
                                 failureCount++
@@ -73,18 +74,4 @@ class NewsRefreshWorker(
         }
     }
 
-    private fun shouldRefresh(sourceId: String, intervalMinutes: Long, now: Long): Boolean {
-        val last = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("source:$sourceId", 0L)
-        val intervalMs = intervalMinutes.coerceIn(5L, 120L) * 60_000L
-        return last == 0L || now - last >= intervalMs
-    }
-
-    private fun markRefreshed(sourceId: String) {
-        applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putLong("source:$sourceId", System.currentTimeMillis()).apply()
-    }
-
-    private companion object {
-        const val PREFS = "newsrss_refresh_state"
-    }
 }

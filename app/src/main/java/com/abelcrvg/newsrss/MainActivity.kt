@@ -42,6 +42,7 @@ import com.abelcrvg.newsrss.data.extraction.JsoupArticleExtractor
 import com.abelcrvg.newsrss.data.feed.SmartFeedReader
 import com.abelcrvg.newsrss.data.source.ArticleCacheStore
 import com.abelcrvg.newsrss.data.source.FeedCacheStore
+import com.abelcrvg.newsrss.data.source.RefreshStateStore
 import com.abelcrvg.newsrss.data.source.ReadArticleStore
 import com.abelcrvg.newsrss.data.source.SavedArticleStore
 import com.abelcrvg.newsrss.data.source.SourceStore
@@ -87,6 +88,7 @@ private fun NewsRSSApp() {
     val articleCache = remember { ArticleCacheStore(app) }
     val readStore = remember { ReadArticleStore(app) }
     val savedStore = remember { SavedArticleStore(app) }
+    val refreshState = remember { RefreshStateStore(app) }
     val scope = rememberCoroutineScope()
 
     var sources by remember { mutableStateOf<List<FeedSource>>(emptyList()) }
@@ -160,15 +162,20 @@ private fun NewsRSSApp() {
             translating = false
         }
     }
-    fun refresh() {
+    fun refresh(force: Boolean = true) {
         if (!initialized || refreshing) return
+        val enabled = sources.filter { it.enabled }.let { all ->
+            if (force) all else all.filter { refreshState.shouldRefresh(it.id, it.refreshIntervalMinutes) }
+        }
+        if (enabled.isEmpty()) {
+            if (force) error = "Nenhuma fonte ativa."
+            return
+        }
         refreshing = true
         error = null
         failedSources = emptySet()
         newItems = 0
         scope.launch {
-            val enabled = sources.filter { it.enabled }
-            if (enabled.isEmpty()) { refreshing = false; error = "Nenhuma fonte ativa."; return@launch }
             val oldUrls = feedItems.map { NewsClusterer.canonicalUrl(it.url) }.toHashSet()
             val added = AtomicInteger(0)
             val reader = SmartFeedReader(translationContext = null)
@@ -185,6 +192,7 @@ private fun NewsRSSApp() {
                                 if (items.isNotEmpty()) {
                                     batches += items
                                     added.addAndGet(items.count { NewsClusterer.canonicalUrl(it.url) !in oldUrls })
+                                    refreshState.markRefreshed(source.id)
                                 } else localFailed += source.id
                             }
                         }
@@ -239,7 +247,7 @@ private fun NewsRSSApp() {
         lastUpdatedAt = loaded.lastUpdatedAt
         initialized = true
         NewsRefreshScheduler.schedule(app)
-        refresh()
+        refresh(force = false)
     }
 
     val viewState by produceState(
@@ -261,7 +269,7 @@ private fun NewsRSSApp() {
         if (!initialized) return@LaunchedEffect
         while (true) {
             delay(90_000L)
-            if (!refreshing) refresh()
+            if (!refreshing) refresh(force = false)
         }
     }
 
