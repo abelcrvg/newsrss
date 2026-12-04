@@ -14,9 +14,9 @@ object FeedInterleaver {
         maxConsecutive: Int = DEFAULT_MAX_CONSECUTIVE,
         windowMinutes: Long = DEFAULT_WINDOW_MINUTES
     ): List<FeedItem> {
-        if (items.size < 2) return items
+        if (items.size < 2) return FeedDates.inferMissing(items)
 
-        val remaining = items
+        val remaining = FeedDates.inferMissing(items)
             .sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH })
             .toMutableList()
         val arranged = ArrayList<FeedItem>(remaining.size)

@@ -75,6 +75,18 @@ Display settings are available from the home header and the reader: theme (syste
 
 Fully extracted articles are cached locally (up to 120 items) with their blocks, inline formatting, quick summary and extraction metadata. Reopening a cached article works without a network request, and English articles keep the manual translation action available.
 
+### Stories without a publication date
+
+Some publishers only expose the date on the article page, so a homepage crawl can
+collect stories without a timestamp. Those stories are no longer pushed to the bottom
+of the feed: `FeedDates` (Android) and `inferMissingDates` (web) anchor them just below
+the newest dated story of the same batch, keeping discovery order. Once an Android item
+is cached it keeps the inferred timestamp and drifts down naturally as newer stories
+arrive, so a date-less source cannot hide important news indefinitely.
+
+The generic web crawler also reads the date from each card (not the homepage metadata),
+using `<time>`, Open Graph, JSON-LD and URL/date patterns as fallbacks.
+
 ### Chronological feed and image quality
 
 Stories are shown in a single list, newest first, but not in blocks grouped by publisher. `FeedInterleaver` allows at most two consecutive stories from the same source and, when that limit is reached, pulls a story from another source published within the last 30 minutes. This looks naturally mixed while still being driven by publication time; older stories are never pulled in front of recent ones. Sources that only expose the publication date in the URL (UOL among them) get a date fallback from that path, so they no longer fall to the bottom with an unknown timestamp.
@@ -87,6 +99,27 @@ English sources such as Reuters are normalized to English even when they were sa
 
 `FeedMerger`, `FeedInterleaver` and `ImageQuality` contain the pure feed/image rules used by the app and are covered by JVM unit tests (`gradle :app:testDebugUnitTest`). The Android APK workflow runs these tests before assembling the debug APK.
 
+The web client has its own checks: `cd web && npm run check` runs TypeScript and the
+date-inference unit tests, and `npm run lint` runs ESLint. The web build workflow runs
+both before `npm run build`.
+
+## Web client
+
+The `web/` folder contains a Next.js version of the reader. It crawls a subset of the
+Android sources, exposes `/api/news` and `/api/news/<source>` routes, and renders the
+same chronological feed. Source IDs, names and categories mirror the Android
+`SourceRegistry`; the web build intentionally supports fewer outlets because it crawls
+homepages during build/ISR instead of on-device.
+
+```bash
+cd web
+npm ci
+npm run dev        # local development
+npm run check      # type check + unit tests
+npm run lint       # ESLint
+npm run build      # production build
+```
+
 ## Project status
 
 The Android foundation, feed ingestion, source-specific crawling, article extraction, local caching, background refresh, translation, reader UI and Supabase synchronization are implemented. The project is still under active development, with additional source-specific extraction rules and richer personalization planned.
@@ -95,6 +128,20 @@ The Android foundation, feed ingestion, source-specific crawling, article extrac
 
 Publishable Supabase keys are expected to be public in mobile applications. They must never be granted privileged database permissions. The `news-sync` Edge Function is the only component that uses the project's secret key to write to the database.
 
+The Android sync endpoint and publishable key are no longer hardcoded. Provide them via
+`local.properties` (git-ignored), Gradle properties or environment variables:
+
+```properties
+# local.properties
+newsrss.supabaseFunctionUrl=https://<project>.supabase.co/functions/v1/news-sync
+newsrss.supabasePublishableKey=sb_publishable_...
+```
+
+Equivalent Gradle properties: `newsrssSupabaseFunctionUrl`, `newsrssSupabasePublishableKey`.
+Equivalent environment variables: `NEWSRSS_SUPABASE_FUNCTION_URL`,
+`NEWSRSS_SUPABASE_PUBLISHABLE_KEY`. When they are absent, publishing is skipped and the
+app keeps working with the local cache.
+
 ## License
 
-To be defined before the first public release.
+MIT. See [LICENSE](LICENSE).

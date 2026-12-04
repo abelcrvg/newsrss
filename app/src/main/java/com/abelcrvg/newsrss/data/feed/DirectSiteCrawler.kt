@@ -1,5 +1,6 @@
 package com.abelcrvg.newsrss.data.feed
 
+import com.abelcrvg.newsrss.core.feed.FeedDates
 import com.abelcrvg.newsrss.core.feed.FeedItem
 import com.abelcrvg.newsrss.core.media.ImageQuality
 import kotlinx.coroutines.Dispatchers
@@ -42,8 +43,7 @@ class DirectSiteCrawler(private val config: Config) {
                 val old = found[url]
                 if (old == null || (old.imageUrl == null && item.imageUrl != null)) found[url] = item
             }
-            found.values
-                .distinctBy { it.url }
+            FeedDates.inferMissing(found.values.distinctBy { it.url })
                 .sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenBy { it.title.lowercase() })
         }
     }

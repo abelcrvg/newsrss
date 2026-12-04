@@ -1,5 +1,6 @@
 package com.abelcrvg.newsrss.data.feed
 
+import com.abelcrvg.newsrss.core.feed.FeedDates
 import com.abelcrvg.newsrss.core.feed.FeedItem
 import com.abelcrvg.newsrss.core.media.ImageQuality
 import com.abelcrvg.newsrss.core.model.FeedSource
@@ -56,8 +57,7 @@ class G1SiteCrawler {
                 }.awaitAll()
             }.associateBy { it.url }
 
-            discovered.map { enrichedByUrl[it.url] ?: it }
-                .distinctBy { it.url }
+            FeedDates.inferMissing(discovered.map { enrichedByUrl[it.url] ?: it }.distinctBy { it.url })
                 .sortedWith(
                     compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }
                         .thenBy { it.title.lowercase() }

@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ArticleContent } from "../../lib/article";
 import "../styles.css";
@@ -28,12 +29,12 @@ function ArticleContentView() {
       .catch(error => setError(error instanceof Error ? error.message : "Falha ao abrir a matéria"));
   }, [url]);
 
-  if (error) return <main className="reader"><a className="back" href="/">← Voltar</a><section className="error">{error}</section></main>;
-  if (!article) return <main className="reader"><a className="back" href="/">← Voltar</a><p>Carregando matéria…</p></main>;
+  if (error) return <main className="reader"><Link className="back" href="/">← Voltar</Link><section className="error">{error}</section></main>;
+  if (!article) return <main className="reader"><Link className="back" href="/">← Voltar</Link><p>Carregando matéria…</p></main>;
 
   return (
     <main className="reader">
-      <a className="back" href="/">← Voltar às notícias</a>
+      <Link className="back" href="/">← Voltar às notícias</Link>
       <article className="article">
         <div className="article-source">NewsRSS · leitura limpa</div>
         <h1>{article.title}</h1>
@@ -55,7 +56,7 @@ function ArticleContentView() {
 
 export default function ArticlePage() {
   return (
-    <Suspense fallback={<main className="reader"><a className="back" href="/">← Voltar</a><p>Carregando matéria…</p></main>}>
+    <Suspense fallback={<main className="reader"><Link className="back" href="/">← Voltar</Link><p>Carregando matéria…</p></main>}>
       <ArticleContentView />
     </Suspense>
   );

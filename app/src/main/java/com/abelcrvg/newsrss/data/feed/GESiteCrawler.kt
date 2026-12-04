@@ -1,5 +1,6 @@
 package com.abelcrvg.newsrss.data.feed
 
+import com.abelcrvg.newsrss.core.feed.FeedDates
 import com.abelcrvg.newsrss.core.feed.FeedItem
 import com.abelcrvg.newsrss.core.model.FeedSource
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +34,7 @@ class GESiteCrawler {
             candidates.values.toList().chunked(ENRICH_BATCH_SIZE).forEach { batch ->
                 enriched += coroutineScope { batch.map { item -> async(Dispatchers.IO) { semaphore.withPermit { enrich(item) } } }.awaitAll() }
             }
-            enriched.distinctBy { it.url }.sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenBy { it.title.lowercase() })
+            FeedDates.inferMissing(enriched.distinctBy { it.url }).sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenBy { it.title.lowercase() })
         }
     }
 
@@ -41,7 +42,7 @@ class GESiteCrawler {
         val visited = HashSet<String>()
         var current: String? = startUrl
         while (current != null && visited.add(current)) {
-            val document = runCatching { fetch(current!!) }.getOrNull() ?: break
+            val document = runCatching { fetch(current) }.getOrNull() ?: break
             val before = candidates.size
             extractLinks(document, source, host).forEach { candidates.putIfAbsent(it.url, it) }
             val next = discoverNextPage(document, base, host, current, visited)

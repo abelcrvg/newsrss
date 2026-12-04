@@ -1,5 +1,6 @@
 package com.abelcrvg.newsrss.data.feed
 
+import com.abelcrvg.newsrss.core.feed.FeedDates
 import com.abelcrvg.newsrss.core.feed.FeedItem
 import com.abelcrvg.newsrss.core.model.FeedSource
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +32,7 @@ class RssFeedCrawler(private val timeoutMillis: Int = 12_000) {
                 }
             }
             if (items.isEmpty()) error("Nenhuma notícia recente foi encontrada no RSS de ${source.name}")
-            items.values
+            FeedDates.inferMissing(items.values.toList())
                 .sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenBy { it.title })
                 .take(MAX_ITEMS)
         }

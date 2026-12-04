@@ -67,6 +67,26 @@ class FeedMergerTest {
     }
 
     @Test
+    fun `undated incoming stories do not sink below older dated stories`() {
+        val current = listOf(item("https://old", "Old", "2026-09-01T10:00:00Z"))
+        val fresh = listOf(
+            item("https://new", "New", "2026-09-03T10:00:00Z"),
+            FeedItem(
+                id = "https://undated",
+                sourceId = "uol",
+                title = "Undated",
+                url = "https://undated",
+                summary = null,
+                publishedAt = null
+            )
+        )
+
+        val merged = FeedMerger.merge(current, fresh)
+
+        assertEquals(listOf("https://new", "https://undated", "https://old"), merged.map { it.url })
+    }
+
+    @Test
     fun `empty input keeps current feed`() {
         val current = listOf(item("https://a", "A", "2026-09-01T10:00:00Z"))
         assertEquals(current, FeedMerger.merge(current, emptyList()))

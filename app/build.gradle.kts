@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -5,6 +6,25 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+/**
+ * Sync credentials are read from (in order): Gradle properties, local.properties,
+ * then environment variables. Nothing sensitive is committed to the repo.
+ *
+ * local.properties:
+ *   newsrss.supabaseFunctionUrl=https://<project>.supabase.co/functions/v1/news-sync
+ *   newsrss.supabasePublishableKey=sb_publishable_...
+ */
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use(::load)
+}
+
+fun syncSetting(localKey: String, gradleKey: String, envKey: String): String =
+    providers.gradleProperty(gradleKey).orNull
+        ?: localProperties.getProperty(localKey)
+        ?: providers.environmentVariable(envKey).orNull
+        ?: ""
 
 android {
     namespace = "com.abelcrvg.newsrss"
@@ -23,6 +43,11 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    buildTypes.configureEach {
+        buildConfigField("String", "SUPABASE_FUNCTION_URL", "\"${syncSetting("newsrss.supabaseFunctionUrl", "newsrssSupabaseFunctionUrl", "NEWSRSS_SUPABASE_FUNCTION_URL")}\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${syncSetting("newsrss.supabasePublishableKey", "newsrssSupabasePublishableKey", "NEWSRSS_SUPABASE_PUBLISHABLE_KEY")}\"")
     }
 
     compileOptions {

@@ -6,6 +6,7 @@ import { crawlIGN } from "./crawlers/ign";
 import { crawlTheVerge } from "./crawlers/theverge";
 import { crawlUOL } from "./crawlers/uol";
 import { SOURCES } from "./sources";
+import { inferMissingDates } from "./time";
 import type { NewsItem } from "./types";
 
 export async function crawlSource(sourceId: string): Promise<NewsItem[]> {
@@ -21,9 +22,37 @@ export async function crawlSource(sourceId: string): Promise<NewsItem[]> {
   return crawlGenericHomepage(source);
 }
 
+const CONCURRENCY = 3;
+
+async function mapWithConcurrency<T, R>(items: T[], limit: number, worker: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      results[index] = await worker(items[index]);
+    }
+  });
+  await Promise.allSettled(runners);
+  return results;
+}
+
 export async function crawlAll(): Promise<NewsItem[]> {
-  const results = await Promise.allSettled(SOURCES.map(source => crawlSource(source.id)));
-  return results.flatMap(result => result.status === "fulfilled" ? result.value : []).sort((a, b) => {
+  let succeeded = 0;
+  const results = await mapWithConcurrency(SOURCES, CONCURRENCY, async source => {
+    try {
+      const items = await crawlSource(source.id);
+      // Fill missing timestamps per source so undated stories are anchored to the
+      // newest dated story of that source instead of being pushed to the end.
+      const dated = inferMissingDates(items);
+      if (dated.length > 0) succeeded += 1;
+      return dated;
+    } catch {
+      return [] as NewsItem[];
+    }
+  });
+  if (succeeded === 0) throw new Error("Nenhuma fonte respondeu agora. Tente novamente em instantes.");
+  return results.flat().sort((a, b) => {
     const left = a.publishedAt ? Date.parse(a.publishedAt) : 0;
     const right = b.publishedAt ? Date.parse(b.publishedAt) : 0;
     return right - left;

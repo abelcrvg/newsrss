@@ -1,5 +1,6 @@
 package com.abelcrvg.newsrss.data.feed
 
+import com.abelcrvg.newsrss.core.feed.FeedDates
 import com.abelcrvg.newsrss.core.feed.FeedItem
 import com.abelcrvg.newsrss.core.model.FeedSource
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,7 @@ class HomepageNewsCrawler {
                 .values
                 .map { it.maxBy { candidate -> candidate.score }.item }
                 .distinctBy { it.url }
+                .let { FeedDates.inferMissing(it) }
                 .sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenBy { it.title })
 
             if (candidates.isEmpty()) error("Nenhuma notícia foi identificada na página de ${source.name}")
@@ -153,7 +155,7 @@ class HomepageNewsCrawler {
 
     private fun findDateText(link: Element, context: Element): String? {
         val dateRegex = Regex("(?:há|ha)\\s+\\d+\\s*(?:min|minuto|minutos|h|hora|horas|d|dia|dias)|\\bontem\\b|\\bagora\\b", RegexOption.IGNORE_CASE)
-        val elements = buildList { add(link); addAll(link.parent()?.children().orEmpty()); var parent = link.parent(); repeat(4) { if (parent != null) { add(parent); addAll(parent.children()); parent = parent?.parent() } }; add(context) }
+        val elements = buildList { add(link); addAll(link.parent()?.children().orEmpty()); var parent = link.parent(); repeat(4) { if (parent != null) { add(parent); addAll(parent.children()); parent = parent.parent() } }; add(context) }
         return elements.asSequence().map { it.text().replace(Regex("\\s+"), " ").trim() }.mapNotNull { dateRegex.find(it)?.value }.firstOrNull()
     }
 

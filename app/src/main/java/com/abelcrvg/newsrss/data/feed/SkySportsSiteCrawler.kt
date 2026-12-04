@@ -1,5 +1,6 @@
 package com.abelcrvg.newsrss.data.feed
 
+import com.abelcrvg.newsrss.core.feed.FeedDates
 import com.abelcrvg.newsrss.core.feed.FeedItem
 import com.abelcrvg.newsrss.core.model.FeedSource
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +34,7 @@ class SkySportsSiteCrawler {
                 }
             } }
             if (candidates.isEmpty()) error("Nenhuma notícia do Sky Sports foi identificada")
-            candidates.values.sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenBy { it.title }).take(MAX_ITEMS)
+            FeedDates.inferMissing(candidates.values.toList()).sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenBy { it.title }).take(MAX_ITEMS)
         }
     }
 

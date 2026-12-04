@@ -2,10 +2,12 @@ import * as cheerio from "cheerio";
 import type { NewsItem } from "../types";
 import { absoluteUrl, cleanText, fetchHtml } from "../http";
 import type { SourceConfig } from "../sources";
+import { inferPublishedAt } from "../time";
 
 const BAD_IMAGE = /(escudo|badge|crest|club-logo|team-logo|avatar|author|icon|logo|sprite|tracking|pixel|placeholder|banner|ads?)/i;
-const NON_ARTICLE_PATH = /\/(busca|buscar|search|tag|tags|categoria|categorias|category|autor|autores|author|authors|coluna|colunas|column|columns|video|videos|podcast|podcasts|foto|fotos|galeria|galerias|newsletter|about|sobre|contato|contact|login|entrar|cadastro|register|privacy|privacidade|termos)(\/|$)/i;
+const NON_ARTICLE_PATH = /\/(busca|buscar|search|tag|tags|categoria|categorias|category|autor|autores|author|authors|coluna|colunas|column|columns|video|videos|podcast|podcasts|foto|fotos|galeria|galerias|newsletter|about|sobre|contato|contact|login|entrar|cadastro|register|privacy|privacidade|termos|termos-de-uso|cookies?|preferences|preferencias|ferramentas|tools|info|editorialguidelines|account|conta|signup|sign-up|subscribe|assine)(\/|$)/i;
 const GENERIC_TITLE = /^(home|início|inicio|notícias|noticias|últimas notícias|ultimas noticias|vídeos|videos|fotos|podcasts|esportes|entretenimento|tecnologia|busca|buscar|pesquisa|mais lidas|mais lidos|ao vivo)$/i;
+const JUNK_TITLE = /^(do not share or sell my info|set preferred source|read about our approach to external linking\.?|sign up to be the first.+|share or sell my info|simulador de investimentos|comparador de .+|carteira de acompanhamento|carro por assinatura)$/i;
 
 export async function crawlGenericHomepage(source: SourceConfig): Promise<NewsItem[]> {
   const html = await fetchHtml(source.url);
@@ -20,7 +22,14 @@ export async function crawlGenericHomepage(source: SourceConfig): Promise<NewsIt
 
     const root = link.closest("article, [class*='feed-post'], [class*='feed-item'], [class*='card'], [class*='story'], [class*='article'], [class*='headline'], [class*='tile']");
     const card = root.length ? root : link;
-    const title = cleanText(card.find("h1,h2,h3,h4").first().text()) || cleanText(link.text());
+    // Prefer the longest meaningful leaf inside the link: card anchors often glue
+    // a kicker ("Analysis", "Full report") to the headline without a space. Fall
+    // back to the raw anchor text and only then to the card heading.
+    const leafTitle = longestMeaningfulLeaf($, link);
+    const linkTitle = cleanText(link.text());
+    const headingTitle = cleanText(card.find("h1 a, h2 a, h3 a, h4 a").last().text())
+      || cleanText(card.find("h1,h2,h3,h4").first().text());
+    const title = leafTitle || (isUsableTitle(linkTitle) ? linkTitle : headingTitle);
     if (!isUsableTitle(title)) return;
 
     const subtitle = cleanText(card.find("p").first().text());
@@ -32,11 +41,21 @@ export async function crawlGenericHomepage(source: SourceConfig): Promise<NewsIt
       title,
       subtitle: subtitle && subtitle !== title ? subtitle : undefined,
       url,
-      image
+      image,
+      // Read the date from the card itself (plus its URL) so the homepage's own
+      // metadata is not incorrectly applied to every story on the page.
+      publishedAt: inferPublishedAt(card.html() || "", url, source)
     };
 
     const existing = found.get(url);
-    if (!existing || (!existing.image && image)) found.set(url, item);
+    // The same URL is often linked twice: a wrapper around the whole card and
+    // the headline itself. When the headline is a cleaner prefix/suffix of the
+    // wrapper text, prefer it.
+    const cleanerTitle = !!existing && title.length >= 20 && title.length < existing.title.length
+      && (existing.title.startsWith(title) || existing.title.endsWith(title));
+    if (!existing || (!existing.image && image) || cleanerTitle || title.length > existing.title.length + 12) {
+      found.set(url, item);
+    }
   });
 
   return Array.from(found.values());
@@ -70,8 +89,16 @@ function looksLikeArticle(url: string) {
   }
 }
 
+function longestMeaningfulLeaf($: cheerio.CheerioAPI, scope: cheerio.Cheerio<any>) {
+  const leaves = scope.find("*").toArray()
+    .filter(element => $(element).children().length === 0)
+    .map(element => cleanText($(element).text()))
+    .filter(text => isUsableTitle(text));
+  return leaves.sort((a, b) => b.length - a.length)[0];
+}
+
 function isUsableTitle(title: string) {
-  if (title.length < 20 || title.length > 240 || GENERIC_TITLE.test(title)) return false;
+  if (title.length < 20 || title.length > 240 || GENERIC_TITLE.test(title) || JUNK_TITLE.test(title)) return false;
   return /[a-záàâãéêíóôõúç]/i.test(title);
 }
 

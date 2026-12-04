@@ -7,3 +7,5 @@ web/.next/
 web/out/
 *.apk
 .DS_Store
+
+web/tsconfig.tsbuildinfo

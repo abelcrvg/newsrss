@@ -23,7 +23,9 @@ object NewsClusterer {
     private const val MAX_COMPARE = 40
 
     fun cluster(items: List<FeedItem>): List<NewsCluster> {
-        val sorted = items.sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenByDescending { it.id }).take(MAX_INPUT_ITEMS)
+        val sorted = FeedDates.inferMissing(items)
+            .sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenByDescending { it.id })
+            .take(MAX_INPUT_ITEMS)
         val prepared = sorted.map { Prepared(it, canonicalUrl(it.url), distinctiveTokens(it.title), distinctiveTokens(it.summary.orEmpty())) }
         val clusters = mutableListOf<MutableCluster>()
 

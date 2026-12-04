@@ -11,8 +11,8 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 
 function relativeDate(value?: string) {
-  if (!value) return "Horário indisponível";
-  const date = new Date(value); if (Number.isNaN(date.getTime())) return "Horário indisponível";
+  if (!value) return "Sem data";
+  const date = new Date(value); if (Number.isNaN(date.getTime())) return "Sem data";
   const diff = Math.max(0, Date.now() - date.getTime());
   if (diff < 60 * 60 * 1000) return `há ${Math.max(1, Math.floor(diff / 60000))} min`;
   if (diff < 24 * 60 * 60 * 1000) return `há ${Math.floor(diff / 3600000)} h`;
@@ -22,9 +22,9 @@ function relativeDate(value?: string) {
 export default function Home() {
   const [items, setItems] = useState<NewsItem[]>([]); const [filter, setFilter] = useState<Filter>("all");
   const [loading, setLoading] = useState(true); const [error, setError] = useState("");
-  async function load() {
+  async function load(force = false) {
     setLoading(true); setError("");
-    try { const response = await fetch("/api/news", { cache: "no-store" }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Não foi possível carregar as notícias"); setItems(Array.isArray(data.items) ? data.items : []); }
+    try { const response = await fetch(force ? `/api/news?fresh=${Date.now()}` : "/api/news"); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Não foi possível carregar as notícias"); setItems(Array.isArray(data.items) ? data.items : []); }
     catch (e) { setError(e instanceof Error ? e.message : "Erro ao carregar notícias"); }
     finally { setLoading(false); }
   }
@@ -32,7 +32,7 @@ export default function Home() {
   const visibleItems = useMemo(() => filter === "all" ? items : items.filter(item => item.category === filter), [filter, items]);
 
   return <main className="shell">
-    <header className="header"><div><div className="eyebrow">NEWSRSS V2</div><h1>Notícias</h1><p>Um só lugar para acompanhar todas as fontes.</p></div><button className="refresh" onClick={load} disabled={loading}>{loading ? "Atualizando…" : "Atualizar"}</button></header>
+    <header className="header"><div><div className="eyebrow">NEWSRSS V2</div><h1>Notícias</h1><p>Um só lugar para acompanhar todas as fontes.</p></div><button className="refresh" onClick={() => load(true)} disabled={loading}>{loading ? "Atualizando…" : "Atualizar"}</button></header>
     <nav className="chips" aria-label="Categorias">{FILTERS.map(option => <button className={`chip ${filter === option.id ? "active" : ""}`} key={option.id} onClick={() => setFilter(option.id)}>{option.label}</button>)}</nav>
     {error && <section className="error">{error}</section>}
     {loading && <section className="grid" aria-label="Carregando">{Array.from({ length: 8 }).map((_, i) => <div className="skeleton" key={i} />)}</section>}

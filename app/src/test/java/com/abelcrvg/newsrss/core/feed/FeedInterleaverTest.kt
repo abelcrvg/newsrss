@@ -55,12 +55,13 @@ class FeedInterleaverTest {
     }
 
     @Test
-    fun `stories without date stay at the end`() {
-        val dated = item("g1", "dated", "2026-11-29T10:00:00Z")
-        val unknown = dated.copy(id = "unknown", sourceId = "uol", title = "unknown", url = "unknown", publishedAt = null)
+    fun `stories without date do not sink below older dated stories`() {
+        val newest = item("g1", "newest", "2026-11-29T10:00:00Z")
+        val older = item("g1", "older", "2026-11-29T08:00:00Z")
+        val unknown = newest.copy(id = "unknown", sourceId = "uol", title = "unknown", url = "unknown", publishedAt = null)
 
-        val arranged = FeedInterleaver.arrange(listOf(unknown, dated))
+        val arranged = FeedInterleaver.arrange(listOf(newest, older, unknown))
 
-        assertEquals(listOf("dated", "unknown"), arranged.map { it.url })
+        assertEquals(listOf("newest", "unknown", "older"), arranged.map { it.url })
     }
 }

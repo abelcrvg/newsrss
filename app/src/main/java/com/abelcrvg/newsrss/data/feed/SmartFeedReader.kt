@@ -1,5 +1,6 @@
 package com.abelcrvg.newsrss.data.feed
 
+import com.abelcrvg.newsrss.core.feed.FeedDates
 import com.abelcrvg.newsrss.core.feed.FeedItem
 import com.abelcrvg.newsrss.core.feed.FeedReader
 import com.abelcrvg.newsrss.core.model.FeedSource
@@ -36,7 +37,9 @@ class SmartFeedReader(
             source.id == "espn-brasil" || host == "espn.com.br" || host.endsWith(".espn.com.br") -> combineWithRss(espnCrawler.crawl(source), source, listOf(source.feedUrl, "https://www.espn.com/espn/rss/soccer/news"))
             else -> combineWithRss(homepageCrawler.crawl(source), source, listOf(source.feedUrl))
         }
-        if (source.id == "trivela") filterTrivelaBettingContent(result) else result
+        val filtered = if (source.id == "trivela") filterTrivelaBettingContent(result) else result
+        // Guarantee a usable timestamp before the items reach the shared cache and feed.
+        filtered.map { items -> FeedDates.inferMissing(items) }
     }
 
     private fun filterTrivelaBettingContent(result: Result<List<FeedItem>>): Result<List<FeedItem>> = result.map { items -> items.filterNot(::isBettingFocusedTrivelaArticle) }
@@ -53,7 +56,7 @@ class SmartFeedReader(
         val direct = specialized.getOrNull().orEmpty(); val urls = feedUrls.filterNotNull().filter(String::isNotBlank).distinct(); val rss = if (urls.isNotEmpty()) rssCrawler.crawl(source, urls).getOrNull().orEmpty() else emptyList()
         if (direct.isEmpty() && rss.isEmpty()) { val generic = homepageCrawler.crawl(source); if (generic.isSuccess && generic.getOrNull().orEmpty().isNotEmpty()) return generic; return specialized }
         val merged = LinkedHashMap<String, FeedItem>(); direct.forEach { merged[it.url] = it }; rss.forEach { feedItem -> val previous = merged[feedItem.url]; merged[feedItem.url] = if (previous == null) feedItem else previous.copy(title = previous.title.ifBlank { feedItem.title }, summary = previous.summary?.takeIf { it.isNotBlank() } ?: feedItem.summary, publishedAt = feedItem.publishedAt ?: previous.publishedAt, imageUrl = previous.imageUrl?.takeIf { it.isNotBlank() } ?: feedItem.imageUrl) }
-        return Result.success(merged.values.sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenBy { it.title.lowercase() }).take(MAX_PUBLISHER_ITEMS))
+        return Result.success(FeedDates.inferMissing(merged.values.toList()).sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenBy { it.title.lowercase() }).take(MAX_PUBLISHER_ITEMS))
     }
     private companion object { const val MAX_PUBLISHER_ITEMS = 60 }
 }

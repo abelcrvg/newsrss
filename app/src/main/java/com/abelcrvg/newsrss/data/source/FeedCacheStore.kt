@@ -1,6 +1,7 @@
 package com.abelcrvg.newsrss.data.source
 
 import android.content.Context
+import com.abelcrvg.newsrss.core.feed.FeedDates
 import com.abelcrvg.newsrss.core.feed.FeedItem
 import com.abelcrvg.newsrss.core.feed.NewsClusterer
 import com.abelcrvg.newsrss.core.media.ImageQuality
@@ -30,7 +31,7 @@ class FeedCacheStore(context: Context) {
                     ))
                 }
             }
-        }.distinctBy { NewsClusterer.canonicalUrl(it.url) }.sortedWith(feedOrder()).take(MAX_ITEMS)
+        }.distinctBy { NewsClusterer.canonicalUrl(it.url) }.let { FeedDates.inferMissing(it) }.sortedWith(feedOrder()).take(MAX_ITEMS)
     }.getOrDefault(emptyList())
 
     fun merge(items: List<FeedItem>) {
@@ -56,12 +57,12 @@ class FeedCacheStore(context: Context) {
                 imageUrl = sanitized.imageUrl ?: previous.imageUrl
             )
         }
-        return merged.values.sortedWith(feedOrder()).take(MAX_ITEMS)
+        return FeedDates.inferMissing(merged.values.toList()).sortedWith(feedOrder()).take(MAX_ITEMS)
     }
 
     fun save(items: List<FeedItem>) {
         val array = JSONArray()
-        items.sortedWith(feedOrder()).take(MAX_ITEMS).forEach { item ->
+        FeedDates.inferMissing(items).sortedWith(feedOrder()).take(MAX_ITEMS).forEach { item ->
             array.put(JSONObject().apply {
                 put("id", item.id); put("sourceId", item.sourceId); put("title", item.title)
                 put("url", item.url); put("summary", item.summary ?: "")

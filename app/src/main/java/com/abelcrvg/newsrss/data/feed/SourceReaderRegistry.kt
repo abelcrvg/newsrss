@@ -1,5 +1,6 @@
 package com.abelcrvg.newsrss.data.feed
 
+import com.abelcrvg.newsrss.core.feed.FeedDates
 import com.abelcrvg.newsrss.core.feed.FeedItem
 import com.abelcrvg.newsrss.core.model.FeedSource
 import java.net.URI
@@ -78,7 +79,7 @@ class SourceReaderRegistry(
                 imageUrl = feedItem.imageUrl?.takeIf { it.isNotBlank() } ?: previous.imageUrl
             )
         }
-        return Result.success(merged.values.sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenBy { it.title.lowercase() }).take(MAX_PUBLISHER_ITEMS))
+        return Result.success(FeedDates.inferMissing(merged.values.toList()).sortedWith(compareByDescending<FeedItem> { it.publishedAt ?: Instant.EPOCH }.thenBy { it.title.lowercase() }).take(MAX_PUBLISHER_ITEMS))
     }
 
     private companion object { const val MAX_PUBLISHER_ITEMS = 60 }

@@ -23,7 +23,9 @@ object FeedMerger {
                 imageUrl = fresh.imageUrl?.takeIf { it.isNotBlank() } ?: old.imageUrl
             )
         }
-        // Stable sort keeps crawler order for stories published at the same time.
-        return merged.values.sortedByDescending { it.publishedAt ?: Instant.EPOCH }
+        // Fill missing timestamps before sorting so undated stories are not pushed
+        // behind everything else. Stable sort keeps crawler order for equal times.
+        return FeedDates.inferMissing(merged.values.toList())
+            .sortedByDescending { it.publishedAt ?: Instant.EPOCH }
     }
 }
